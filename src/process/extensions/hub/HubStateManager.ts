@@ -1,9 +1,12 @@
-import type { HubExtensionStatus, IHubAgentItem, IHubExtension } from '@/common/types/hub';
-import { agentRegistry } from '@process/agent/AgentRegistry';
-import { isAgentKind } from '@/common/types/detectedAgent';
 import { ipcBridge } from '@/common';
+import type { HubExtensionStatus, HubInstallSource, IHubAgentItem, IHubExtension } from '@/common/types/hub';
+import { isAgentKind } from '@/common/types/detectedAgent';
+import { agentRegistry } from '@process/agent/AgentRegistry';
+import { EXTENSION_MANIFEST_FILE } from '@process/extensions/constants';
 import { ExtensionRegistry } from '@process/extensions/ExtensionRegistry';
 import { loadPersistedStates, savePersistedStates } from '@process/extensions/lifecycle/statePersistence';
+import * as fs from 'fs';
+import * as path from 'path';
 
 /**
  * HubStateManager
@@ -34,7 +37,7 @@ class HubStateManagerImpl {
     // Sync to persistent store if it's an error state
     if (status === 'install_failed' && error) {
       this.setPersistentInstallError(name, error);
-    } else if (status === 'installed' || status === 'installing') {
+    } else if (status === 'installed' || status === 'installing' || status === 'not_installed') {
       this.clearPersistentInstallError(name);
     }
 
@@ -94,7 +97,7 @@ class HubStateManagerImpl {
     );
 
     const detectedAgents = agentRegistry.getDetectedAgents();
-    const detectedBackends = new Set<string>(
+    const detectedAgentsIds = new Set<string>(
       detectedAgents
         .map((a) => {
           if (isAgentKind(a, 'acp') && a.backend === 'custom' && a.isExtension) return a.customAgentId ?? a.name;
@@ -104,21 +107,22 @@ class HubStateManagerImpl {
         .filter((b): b is string => b !== null)
     );
 
-    console.log(
-      `[HubStateManager] Status context: ${loadedByName.size} loaded extension(s) [${[...loadedByName.keys()].join(', ')}], ` +
-        `${detectedAgents.length} detected agent(s) [${[...detectedBackends].join(', ')}], ` +
-        `${Object.keys(extensions).length} hub extension(s)`
-    );
+    // console.log(
+    //   `[HubStateManager] Status context: ${loadedByName.size} loaded extension(s) [${[...loadedByName.keys()].join(', ')}], ` +
+    //     `${detectedAgents.length} detected agent(s) [${[...detectedBackends].join(', ')}], ` +
+    //     `${Object.keys(extensions).length} hub extension(s)`
+    // );
 
     const result: IHubAgentItem[] = [];
 
     for (const ext of Object.values(extensions)) {
-      const status = await this.deriveStatus(ext, loadedByName, detectedBackends);
+      const { status, source } = await this.deriveStatus(ext, loadedByName, detectedAgentsIds);
 
       result.push({
         ...ext,
         status,
         installError: await this.getPersistentInstallError(ext.name),
+        installSource: source,
       });
     }
 
@@ -138,42 +142,47 @@ class HubStateManagerImpl {
   private async deriveStatus(
     ext: IHubExtension,
     loadedByName: Map<string, { directory: string }>,
-    detectedBackends: Set<string>
-  ): Promise<HubExtensionStatus> {
+    detectedAgentsIds: Set<string>
+  ): Promise<{ status: HubExtensionStatus; source: HubInstallSource }> {
     // 1. Transient state (installing / uninstalling)
     const transient = this.transientStates.get(ext.name);
-    if (transient) return transient;
+    if (transient) return { status: transient, source: undefined };
 
     // 2. Persistent install error
     const hasError = await this.getPersistentInstallError(ext.name);
-    if (hasError) return 'install_failed';
+    if (hasError) return { status: 'install_failed', source: undefined };
 
-    // 3. Loaded in ExtensionRegistry — check for update
-    // TODO: integrity 各平台不一致，暂时无法使用。后续可以考虑在安装时记录版本号或自定义 hash 来辅助判断更新。
-    // const loaded = loadedByName.get(ext.name);
-    // if (loaded) {
-    //   const manifestPath = path.join(loaded.directory, EXTENSION_MANIFEST_FILE);
-    //   try {
-    //     if (fs.existsSync(manifestPath)) {
-    //       const localManifest = JSON.parse(fs.readFileSync(manifestPath, 'utf-8'));
-    //       if (localManifest.dist?.integrity && localManifest.dist.integrity !== ext.dist.integrity) {
-    //         return 'update_available';
-    //       }
-    //     }
-    //   } catch {
-    //     // Ignore read errors — treat as installed
-    //   }
-    // }
+    // 3. Loaded in ExtensionRegistry — check for update via content hash
+    const loaded = loadedByName.get(ext.name);
+    if (loaded) {
+      const manifestPath = path.join(loaded.directory, EXTENSION_MANIFEST_FILE);
+      try {
+        if (fs.existsSync(manifestPath)) {
+          const localManifest = JSON.parse(fs.readFileSync(manifestPath, 'utf-8'));
+          if (localManifest.dist?.integrity && localManifest.dist.integrity !== ext.dist.integrity) {
+            console.warn(
+              `[HubStateManager] Integrity mismatch for ${ext.name}:\n` +
+                `  local:  ${localManifest.dist.integrity}\n` +
+                `  remote: ${ext.dist.integrity}`
+            );
+            return { status: 'update_available', source: 'extension' };
+          }
+        }
+      } catch {
+        // Ignore read errors — treat as installed
+      }
+      return { status: 'installed', source: 'extension' };
+    }
 
     // 4. All contributed acpAdapters are already detected on system
     const adapterIds = ext.contributes?.acpAdapters;
     if (adapterIds && adapterIds.length > 0) {
-      if (adapterIds.every((id) => detectedBackends.has(id))) {
-        return 'installed';
+      if (adapterIds.every((id) => detectedAgentsIds.has(id))) {
+        return { status: 'installed', source: 'builtin' };
       }
     }
 
-    return 'not_installed';
+    return { status: 'not_installed', source: undefined };
   }
 }
 
