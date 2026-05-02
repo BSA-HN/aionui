@@ -1,0 +1,21 @@
+{
+  "agentFallbackNotice": "{{original}} est indisponible, utilisation de {{fallback}} à la place.",
+  "noAgentAvailable": "Aucun agent principal disponible. Veuillez vous connecter à Google ou installer Claude/Codex CLI. Aller aux paramètres ?",
+  "noAgentAvailableShort": "Aucun agent principal disponible. Cliquez pour configurer.",
+  "agentTabAutoSwitch": "Modèle incompatible avec Gemini, basculement automatique vers {{fallback}}",
+  "autoSwitchToAgent": "Gemini n'est pas configuré, basculement automatique vers {{agent}}",
+  "autoSwitchedAgent": "{{from}} n'est pas disponible, basculement vers {{to}}",
+  "promptExamplesHint": "Essayez ces exemples de prompts :",
+  "agentSwitcherLabel": "Agent",
+  "switchedToAgent": "Basculé vers {{agent}}",
+  "scanning": {
+    "initialMessage": "L'agent actuel est indisponible, détection des autres agents disponibles...",
+    "scanningMessage": "Analyse des agents disponibles localement...",
+    "connectingMessage": "Connexion réussie, veuillez patienter...",
+    "establishingConnection": "Établissement de la connexion...",
+    "statusQueued": "En attente",
+    "statusTesting": "Test de la latence...",
+    "statusUnreachable": "Inaccessible",
+    "statusAvailable": "Disponible"
+  }
+}
