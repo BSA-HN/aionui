@@ -394,6 +394,8 @@ export class ActionExecutor {
       return;
     }
 
+    const replyTargetMessageId = platform === 'lark' ? message.id : undefined;
+
     // Build action context
     const context: IActionContext = {
       platform,
@@ -403,7 +405,11 @@ export class ActionExecutor {
       displayName: user.displayName,
       originalMessage: message,
       originalMessageId: message.id,
-      sendMessage: async (msg) => plugin.sendMessage(chatId, msg),
+      sendMessage: async (msg) =>
+        plugin.sendMessage(chatId, {
+          ...msg,
+          replyToMessageId: msg.replyToMessageId ?? replyTargetMessageId,
+        }),
       editMessage: async (msgId, msg) => plugin.editMessage(chatId, msgId, msg),
       flushTextDraft: canFlushTextDraft(plugin) ? async () => plugin.flushTextDraft(chatId) : undefined,
     };

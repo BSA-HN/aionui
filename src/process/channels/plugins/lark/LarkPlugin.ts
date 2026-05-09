@@ -195,6 +195,7 @@ export class LarkPlugin extends BasePlugin {
     await this.ensureAccessToken();
 
     const { contentType, content, rawText } = toLarkSendParams(message);
+    const replyToMessageId = message.replyToMessageId;
     const receiveIdType = this.getReceiveIdType(chatId);
 
     // Handle text messages - send as card for streaming support
@@ -204,16 +205,26 @@ export class LarkPlugin extends BasePlugin {
       const card = this.buildTextCard(rawText);
 
       try {
-        const response = await this.client.im.message.create({
-          params: {
-            receive_id_type: receiveIdType,
-          },
-          data: {
-            receive_id: chatId,
-            msg_type: 'interactive',
-            content: JSON.stringify(card),
-          },
-        });
+        const response = replyToMessageId
+          ? await this.client.im.message.reply({
+              path: {
+                message_id: replyToMessageId,
+              },
+              data: {
+                msg_type: 'interactive',
+                content: JSON.stringify(card),
+              },
+            })
+          : await this.client.im.message.create({
+              params: {
+                receive_id_type: receiveIdType,
+              },
+              data: {
+                receive_id: chatId,
+                msg_type: 'interactive',
+                content: JSON.stringify(card),
+              },
+            });
 
         return response.data?.message_id || '';
       } catch (error) {
@@ -224,16 +235,26 @@ export class LarkPlugin extends BasePlugin {
 
     // Send interactive card or other content types
     try {
-      const response = await this.client.im.message.create({
-        params: {
-          receive_id_type: receiveIdType,
-        },
-        data: {
-          receive_id: chatId,
-          msg_type: contentType,
-          content: JSON.stringify(content),
-        },
-      });
+      const response = replyToMessageId
+        ? await this.client.im.message.reply({
+            path: {
+              message_id: replyToMessageId,
+            },
+            data: {
+              msg_type: contentType,
+              content: JSON.stringify(content),
+            },
+          })
+        : await this.client.im.message.create({
+            params: {
+              receive_id_type: receiveIdType,
+            },
+            data: {
+              receive_id: chatId,
+              msg_type: contentType,
+              content: JSON.stringify(content),
+            },
+          });
 
       return response.data?.message_id || '';
     } catch (error) {
@@ -249,6 +270,7 @@ export class LarkPlugin extends BasePlugin {
     return {
       config: {
         wide_screen_mode: true,
+        summary: this.buildCardSummary(text),
       },
       elements: [
         {
@@ -257,6 +279,13 @@ export class LarkPlugin extends BasePlugin {
         },
       ],
     };
+  }
+
+  private buildCardSummary(text: string): string {
+    const summary = text.replace(/\s+/g, ' ').trim();
+    if (!summary) return 'AionUi reply';
+
+    return summary.length > 120 ? summary.slice(0, 117) + '...' : summary;
   }
 
   /**
