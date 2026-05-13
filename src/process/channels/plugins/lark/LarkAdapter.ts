@@ -40,6 +40,9 @@ interface LarkMessageEvent {
       message_id?: string;
       chat_id?: string;
       chat_type?: string;
+      root_id?: string;
+      parent_id?: string;
+      thread_id?: string;
       content?: string;
       message_type?: string;
       create_time?: string;
@@ -133,6 +136,7 @@ export function toUnifiedIncomingMessage(
     user,
     content,
     timestamp: message.create_time ? parseInt(message.create_time, 10) : Date.now(),
+    replyToMessageId: message.parent_id || message.root_id || undefined,
     raw: event,
   };
 }
@@ -161,19 +165,19 @@ function extractMessageContent(message: LarkMessageEvent['event']['message']): I
   }
 
   const messageType = message.message_type;
-  let content: string;
-
-  try {
-    content = message.content ? JSON.parse(message.content) : {};
-  } catch {
-    content = message.content || '';
-  }
+  const content = parseMessageContent(message.content);
 
   switch (messageType) {
     case 'text':
       return {
         type: 'text',
-        text: typeof content === 'object' ? (content as any).text || '' : String(content),
+        text: extractPlainText(content),
+      };
+
+    case 'post':
+      return {
+        type: 'text',
+        text: extractPostText(content),
       };
 
     case 'image':
@@ -183,7 +187,7 @@ function extractMessageContent(message: LarkMessageEvent['event']['message']): I
         attachments: [
           {
             type: 'photo',
-            fileId: typeof content === 'object' ? (content as any).image_key || '' : '',
+            fileId: readStringField(content, 'image_key'),
           },
         ],
       };
@@ -195,8 +199,8 @@ function extractMessageContent(message: LarkMessageEvent['event']['message']): I
         attachments: [
           {
             type: 'document',
-            fileId: typeof content === 'object' ? (content as any).file_key || '' : '',
-            fileName: typeof content === 'object' ? (content as any).file_name || '' : '',
+            fileId: readStringField(content, 'file_key'),
+            fileName: readStringField(content, 'file_name'),
           },
         ],
       };
@@ -208,8 +212,8 @@ function extractMessageContent(message: LarkMessageEvent['event']['message']): I
         attachments: [
           {
             type: 'audio',
-            fileId: typeof content === 'object' ? (content as any).file_key || '' : '',
-            duration: typeof content === 'object' ? (content as any).duration || 0 : 0,
+            fileId: readStringField(content, 'file_key'),
+            duration: readNumberField(content, 'duration'),
           },
         ],
       };
@@ -217,8 +221,105 @@ function extractMessageContent(message: LarkMessageEvent['event']['message']): I
     default:
       return {
         type: 'text',
-        text: typeof content === 'object' ? JSON.stringify(content) : String(content),
+        text: stringifyMessageContent(content),
       };
+  }
+}
+
+function parseMessageContent(rawContent?: string): unknown {
+  if (!rawContent) return {};
+
+  try {
+    return JSON.parse(rawContent);
+  } catch {
+    return rawContent;
+  }
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function readStringField(value: unknown, key: string): string {
+  if (!isRecord(value)) return '';
+
+  const fieldValue = value[key];
+  return typeof fieldValue === 'string' ? fieldValue : '';
+}
+
+function readNumberField(value: unknown, key: string): number {
+  if (!isRecord(value)) return 0;
+
+  const fieldValue = value[key];
+  return typeof fieldValue === 'number' ? fieldValue : 0;
+}
+
+function extractPlainText(content: unknown): string {
+  if (typeof content === 'string') return content;
+
+  return readStringField(content, 'text');
+}
+
+function extractPostText(content: unknown): string {
+  const postBody = getPostBody(content);
+  if (!postBody) return stringifyMessageContent(content);
+
+  const bodyText = extractPostRowsText(postBody.content);
+  if (bodyText) return bodyText;
+
+  return readStringField(postBody, 'title') || stringifyMessageContent(content);
+}
+
+function getPostBody(content: unknown): Record<string, unknown> | null {
+  if (!isRecord(content)) return null;
+
+  if (Array.isArray(content.content)) return content;
+
+  const post = isRecord(content.post) ? content.post : content;
+  const locales = ['zh_cn', 'en_us', 'ja_jp'];
+  for (const locale of locales) {
+    const localizedBody = post[locale];
+    if (isRecord(localizedBody)) return localizedBody;
+  }
+
+  return isRecord(post) ? post : null;
+}
+
+function extractPostRowsText(rows: unknown): string {
+  if (!Array.isArray(rows)) return '';
+
+  return rows
+    .map((row) => extractPostRowText(row))
+    .filter(Boolean)
+    .join('\n');
+}
+
+function extractPostRowText(row: unknown): string {
+  if (!Array.isArray(row)) return extractPostNodeText(row);
+
+  return row
+    .map((node) => extractPostNodeText(node))
+    .join('')
+    .trim();
+}
+
+function extractPostNodeText(node: unknown): string {
+  if (!isRecord(node)) return '';
+
+  const tag = readStringField(node, 'tag');
+  if (tag === 'text' || tag === 'a') return readStringField(node, 'text');
+  if (tag === 'at') return readStringField(node, 'user_name') || readStringField(node, 'text');
+
+  return readStringField(node, 'text') || readStringField(node, 'content') || readStringField(node, 'name');
+}
+
+function stringifyMessageContent(content: unknown): string {
+  if (typeof content === 'string') return content;
+
+  try {
+    return JSON.stringify(content);
+  } catch {
+    return String(content);
   }
 }
 
