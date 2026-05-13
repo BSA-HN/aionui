@@ -39,6 +39,8 @@ export function normalizeLanguageCode(language: string): SupportedLanguage {
       return 'ru-RU';
     case 'uk':
       return 'uk-UA';
+    case 'fr':
+      return 'fr-FR';
     default:
       return DEFAULT_LANGUAGE;
   }

@@ -118,6 +118,7 @@ const LoginPage: React.FC = () => {
       { code: 'ko-KR', label: '한국어' },
       { code: 'tr-TR', label: 'Türkçe' },
       { code: 'uk-UA', label: 'Українська' },
+      { code: 'fr-FR', label: 'Français' },
       { code: 'en-US', label: 'English' },
     ],
     []
