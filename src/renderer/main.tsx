@@ -4,129 +4,182 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-// Sentry must be initialized first
+// --- Sentry Initialization (Electron Only) ---
+// Sentry must be initialized first to capture early runtime errors.
 // Use electron-specific renderer package only inside Electron; fall back to the
 // browser SDK when running as a standalone web server (no window.electronAPI).
 if ((window as { electronAPI?: unknown }).electronAPI) {
   // Dynamic import avoids bundling sentry-ipc:// protocol code into the web build
-  import('@sentry/electron/renderer').then((Sentry) => Sentry.init()).catch(() => {});
+  import('@sentry/electron/renderer')
+    .then((Sentry) => Sentry.init())
+    .catch((err) => console.error('Sentry initialization failed:', err));
 }
 
-// Runtime patches must be imported early
-import './utils/ui/runtimePatches';
-
-// Browser adapter setup
+// --- Critical Runtime Patches & Adapters ---
 import '@/common/adapter/browser';
+import './utils/ui/runtimePatches';
+import './services/i18n';
 
-// React and core dependencies
+// --- Global Styles ---
+import './styles/arco-override.css';
+import './styles/themes/index.css';
+import 'uno.css';
+
+import React, { lazy, Suspense, startTransition, useEffect, useState, useMemo, memo } from 'react';
+// Import type-only dependencies separately
 import type { PropsWithChildren } from 'react';
-import React from 'react';
-import { createRoot } from 'react-dom/client';
 
-// Context providers
+import { createRoot } from 'react-dom/client';
+import { ConfigProvider } from '@arco-design/web-react';
+import '@arco-design/web-react/es/_util/react-19-adapter';
+import '@arco-design/web-react/dist/css/arco.css';
+import { useTranslation } from 'react-i18next';
+
+// --- Contexts & UI Components ---
+
 import { AuthProvider } from './hooks/context/AuthContext';
 import { ThemeProvider } from './hooks/context/ThemeContext';
 import { PreviewProvider } from './pages/conversation/Preview/context/PreviewContext';
 import { ConversationTabsProvider } from './pages/conversation/hooks/ConversationTabsContext';
-
-// Arco Design
-import { ConfigProvider } from '@arco-design/web-react';
-// Configure Arco Design to use React 18's createRoot, fixing Message component's CopyReactDOM.render error
-import '@arco-design/web-react/es/_util/react-19-adapter';
-import '@arco-design/web-react/dist/css/arco.css';
-import enUS from '@arco-design/web-react/es/locale/en-US';
-import jaJP from '@arco-design/web-react/es/locale/ja-JP';
-import zhCN from '@arco-design/web-react/es/locale/zh-CN';
-import zhTW from '@arco-design/web-react/es/locale/zh-TW';
-import koKR from '@arco-design/web-react/es/locale/ko-KR';
-import { useTranslation } from 'react-i18next';
-
-// Styles
-import 'uno.css';
-import './styles/arco-override.css';
-import './styles/themes/index.css';
-
-// i18n
-import './services/i18n';
 import { registerPwa } from './services/registerPwa';
-
-// Components and utilities
-import Layout from './components/layout/Layout';
-import Router from './components/layout/Router';
-import Sider from './components/layout/Sider';
 import { useAuth } from './hooks/context/AuthContext';
-import { ConversationHistoryProvider } from './hooks/context/ConversationHistoryContext';
-import HOC from './utils/ui/HOC';
 
-// Patch Korean locale with missing properties from English locale
-const koKRComplete = {
-  ...koKR,
-  Calendar: {
-    ...koKR.Calendar,
-    monthFormat: enUS.Calendar.monthFormat,
-    yearFormat: enUS.Calendar.yearFormat,
-  },
-  DatePicker: {
-    ...koKR.DatePicker,
-    Calendar: {
-      ...koKR.DatePicker.Calendar,
-      monthFormat: enUS.Calendar.monthFormat,
-      yearFormat: enUS.Calendar.yearFormat,
-    },
-  },
-  Form: enUS.Form,
-  ColorPicker: enUS.ColorPicker,
-};
+// --- Lazy Loaded Components ---
+// Splitting heavy components into separate chunks to improve First Contentful Paint (FCP)
+const Layout = lazy(() => import('./components/layout/Layout'));
+const Router = lazy(() => import('./components/layout/Router'));
+const Sider = lazy(() => import('./components/layout/Sider'));
+const ConversationHistoryProvider = lazy(() =>
+  import('./hooks/context/ConversationHistoryContext').then((m) => ({ default: m.ConversationHistoryProvider }))
+);
 
-const arcoLocales: Record<string, typeof enUS> = {
-  'zh-CN': zhCN,
-  'zh-TW': zhTW,
-  'ja-JP': jaJP,
-  'ko-KR': koKRComplete,
-  'en-US': enUS,
-};
-
-const AppProviders: React.FC<PropsWithChildren> = ({ children }) =>
-  React.createElement(
-    AuthProvider,
-    null,
-    React.createElement(
-      ThemeProvider,
-      null,
-      React.createElement(PreviewProvider, null, React.createElement(ConversationTabsProvider, null, children))
-    )
-  );
-
-const Config: React.FC<PropsWithChildren> = ({ children }) => {
-  const {
-    i18n: { language },
-  } = useTranslation();
-  const arcoLocale = arcoLocales[language] ?? enUS;
-
-  return React.createElement(ConfigProvider, { theme: { primaryColor: '#4E5969' }, locale: arcoLocale }, children);
-};
-
-const Main = () => {
-  const { ready } = useAuth();
-
-  if (!ready) {
-    return null;
+/**
+ * Dynamically loads Arco Design system locales.
+ * This prevents all language files from being included in the main entry bundle.
+ */
+const loadArcoLocale = async (lang: string) => {
+  try {
+    switch (lang) {
+      case 'zh-CN':
+        return (await import('@arco-design/web-react/es/locale/zh-CN')).default;
+      case 'zh-TW':
+        return (await import('@arco-design/web-react/es/locale/zh-TW')).default;
+      case 'ja-JP':
+        return (await import('@arco-design/web-react/es/locale/ja-JP')).default;
+      case 'ko-KR': {
+        // Patch Korean locale with missing properties from English locale
+        const koKR = (await import('@arco-design/web-react/es/locale/ko-KR')).default;
+        const enUS = (await import('@arco-design/web-react/es/locale/en-US')).default;
+        return {
+          ...koKR,
+          Calendar: {
+            ...koKR.Calendar,
+            monthFormat: enUS.Calendar.monthFormat,
+            yearFormat: enUS.Calendar.yearFormat,
+          },
+          DatePicker: {
+            ...koKR.DatePicker,
+            Calendar: {
+              ...koKR.DatePicker.Calendar,
+              monthFormat: enUS.Calendar.monthFormat,
+              yearFormat: enUS.Calendar.yearFormat,
+            },
+          },
+          Form: enUS.Form,
+          ColorPicker: enUS.ColorPicker,
+        };
+      }
+      default:
+        return (await import('@arco-design/web-react/es/locale/en-US')).default;
+    }
+  } catch (error) {
+    console.error('Locale load failed, falling back to English:', error);
+    return (await import('@arco-design/web-react/es/locale/en-US')).default;
   }
+};
+
+/**
+ * AppProviders Component
+ * Manages global contexts and dynamic localization setup.
+ */
+const AppProviders = memo(({ children }: PropsWithChildren) => {
+  const { i18n } = useTranslation();
+  const [locale, setLocale] = useState<any>(null);
+
+  useEffect(() => {
+    let mounted = true;
+    loadArcoLocale(i18n.language).then((result) => {
+      if (mounted) setLocale(result);
+    });
+    return () => {
+      mounted = false;
+    };
+  }, [i18n.language]);
+
+  if (!locale) return;
 
   return (
-    <Router
-      layout={
-        <ConversationHistoryProvider>
-          <Layout sider={<Sider />} />
-        </ConversationHistoryProvider>
-      }
-    />
+    <AuthProvider>
+      <ThemeProvider>
+        <PreviewProvider>
+          <ConversationTabsProvider>
+            <ConfigProvider theme={{ primaryColor: '#4E5969' }} locale={locale}>
+              {children}
+            </ConfigProvider>
+          </ConversationTabsProvider>
+        </PreviewProvider>
+      </ThemeProvider>
+    </AuthProvider>
   );
-};
+});
 
-const App = HOC.Wrapper(Config)(Main);
+/**
+ * Main Component
+ * Handles authentication readiness and sets up the primary layout structure.
+ */
+const Main = memo(() => {
+  const { ready } = useAuth();
 
-void registerPwa();
+  // Memoize layout to prevent redundant re-renders of the sidebar and history providers
+  const layout = useMemo(
+    () => (
+      <ConversationHistoryProvider>
+        <Layout sider={<Sider />} />
+      </ConversationHistoryProvider>
+    ),
+    []
+  );
 
-const root = createRoot(document.getElementById('root')!);
-root.render(React.createElement(AppProviders, null, React.createElement(App)));
+  // Wait for auth context to be ready before rendering the router
+  if (!ready) return;
+
+  return <Router layout={layout} />;
+});
+
+// --- Application Bootstrapping ---
+const rootElement = document.getElementById('root');
+if (rootElement) {
+  const root = createRoot(rootElement);
+
+  // Use setTimeout(0) and startTransition to yield to the main thread,
+  setTimeout(() => {
+    startTransition(() => {
+      root.render(
+        process.env.NODE_ENV === 'development' ? (
+          <React.StrictMode>
+            <AppProviders>
+              <Main />
+            </AppProviders>
+          </React.StrictMode>
+        ) : (
+          <AppProviders>
+            <Main />
+          </AppProviders>
+        )
+      );
+    });
+  }, 0);
+}
+
+// Register Service Worker for PWA (Progressive Web App) capabilities
+registerPwa().catch(console.error);
