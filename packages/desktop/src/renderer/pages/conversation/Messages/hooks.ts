@@ -11,6 +11,7 @@ import {
   mergeAcpToolCallContent,
   mergeTextMessageContent,
   preferTextMessageVersion,
+  sanitizeAcpToolCallContent,
 } from '@/common/chat/chatLib';
 import { useCallback, useEffect, useRef } from 'react';
 import { createContext } from '@renderer/utils/ui/createContext';
@@ -71,16 +72,22 @@ function getOrBuildIndex(list: TMessage[]): MessageIndex {
   return cached;
 }
 
+const sanitizeMessageForList = (message: TMessage): TMessage =>
+  message.type === 'acp_tool_call'
+    ? ({ ...message, content: sanitizeAcpToolCallContent(message.content) } as TMessage)
+    : message;
+
 // 使用索引优化的消息合并函数
 // Index-optimized message compose function
 function composeMessageWithIndex(message: TMessage, list: TMessage[], index: MessageIndex): TMessage[] {
   if (!message) return list || [];
   if (!list?.length) {
+    const firstMessage = sanitizeMessageForList(message);
     // Update index when adding first message
-    if (message.msg_id) {
-      index.msgIdIndex.set(message.msg_id, 0);
+    if (firstMessage.msg_id) {
+      index.msgIdIndex.set(firstMessage.msg_id, 0);
     }
-    return [message];
+    return [firstMessage];
   }
 
   // 对于 tool_group 类型，使用原始的 composeMessage（因为涉及内部数组匹配）
@@ -135,7 +142,7 @@ function composeMessageWithIndex(message: TMessage, list: TMessage[], index: Mes
     const newIdx = list.length;
     index.tool_call_idIndex.set(message.content.update.tool_call_id, newIdx);
     if (message.msg_id) index.msgIdIndex.set(message.msg_id, newIdx);
-    return list.concat(message);
+    return list.concat(sanitizeMessageForList(message));
   }
 
   // text message: use msgIdIndex for fast lookup (handles interleaved messages)
@@ -280,7 +287,7 @@ export const useAddOrUpdateMessage = () => {
         if (item.add) {
           // 新增消息，更新索引
           // New message, update index
-          const msg = item.message;
+          const msg = sanitizeMessageForList(item.message);
           const newIdx = newList.length;
           if (msg.msg_id) index.msgIdIndex.set(msg.msg_id, newIdx);
           if (msg.type === 'tool_call' && msg.content?.call_id) {

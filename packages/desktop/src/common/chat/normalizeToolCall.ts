@@ -1,4 +1,5 @@
 import type { IMessageAcpToolCall, IMessageToolCall, IMessageToolGroup } from './chatLib';
+import { getAcpImagePath } from './acpToolCallOutput';
 
 export type NormalizedToolStatus = 'pending' | 'running' | 'completed' | 'error' | 'canceled';
 
@@ -9,6 +10,7 @@ export interface NormalizedToolCall {
   description?: string;
   input?: string;
   output?: string;
+  imagePath?: string;
 }
 
 const formatValue = (value: unknown): string => {
@@ -153,6 +155,7 @@ export function normalizeAcpToolCall(message: IMessageAcpToolCall): NormalizedTo
     description: keyParam || (update.rawInput?.command as string) || update.kind,
     input,
     output,
+    imagePath: getAcpImagePath(update),
   };
 }
 
