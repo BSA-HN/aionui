@@ -11,6 +11,7 @@ import {
   mergeAcpToolCallContent,
   mergeTextMessageContent,
   preferTextMessageVersion,
+  sanitizeAcpToolCallContent,
 } from '@/common/chat/chatLib';
 import { useCallback, useEffect, useRef } from 'react';
 import { createContext } from '@renderer/utils/ui/createContext';
@@ -135,7 +136,7 @@ function composeMessageWithIndex(message: TMessage, list: TMessage[], index: Mes
     const newIdx = list.length;
     index.tool_call_idIndex.set(message.content.update.tool_call_id, newIdx);
     if (message.msg_id) index.msgIdIndex.set(message.msg_id, newIdx);
-    return list.concat(message);
+    return list.concat({ ...message, content: sanitizeAcpToolCallContent(message.content) });
   }
 
   // text message: use msgIdIndex for fast lookup (handles interleaved messages)
