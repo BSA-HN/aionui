@@ -212,25 +212,14 @@ describe('TeamCreateModal', () => {
     expect(onCreated).toHaveBeenCalledWith({ id: 'team-created' });
   });
 
-  it('uses brighter surface tokens for workspace picker', () => {
-    localStorage.setItem('aionui:recent-workspaces', JSON.stringify(['/tmp/workspace-one']));
-
+  it('renders the workspace folder trigger and opens a directory dialog on click', async () => {
+    mockShowOpen.mockResolvedValue(['/tmp/my-workspace']);
     render(<TeamCreateModal visible onClose={vi.fn()} onCreated={vi.fn()} />);
 
-    const workspaceTrigger = screen.getByTestId('team-create-workspace-trigger');
-    expect(workspaceTrigger.className).toContain('bg-fill-1');
-    expect(workspaceTrigger.className).toContain('border-border-2');
-    expect(workspaceTrigger.className).toContain('py-0');
+    const trigger = screen.getByTestId('team-create-workspace-trigger');
+    expect(trigger).toBeInTheDocument();
 
-    fireEvent.click(workspaceTrigger);
-
-    const workspaceMenu = screen.getByTestId('team-create-workspace-menu');
-    expect(workspaceMenu.className).toContain('border-border-1');
-    expect(workspaceMenu.className).toContain('shadow-[0_18px_48px_rgba(0,0,0,0.42)]');
-    expect(workspaceMenu).toHaveStyle({ backgroundColor: 'var(--bg-2)', opacity: '1' });
-
-    const recentWorkspace = screen.getByText('workspace-one').parentElement?.parentElement;
-    expect(recentWorkspace?.className).toContain('border');
-    expect(recentWorkspace?.className).toContain('hover:bg-fill-1');
+    fireEvent.click(trigger);
+    await vi.waitFor(() => expect(mockShowOpen).toHaveBeenCalledTimes(1));
   });
 });

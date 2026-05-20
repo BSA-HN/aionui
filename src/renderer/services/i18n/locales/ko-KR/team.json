@@ -28,7 +28,6 @@
     "namePlaceholder": "Team name",
     "dispatchAgentPlaceholder": "팀 리더 선택",
     "subAgentsPlaceholder": "Select sub agents",
-    "workspacePlaceholder": "Workspace path (optional)",
     "confirm": "Create Team",
     "noSupportedAgents": "지원되는 에이전트가 설치되지 않았습니다",
     "supportedAgentsHint": "현재 Claude와 Codex를 지원합니다. 더 많은 에이전트가 곧 추가됩니다.",
@@ -41,8 +40,6 @@
     "nameRequired": "팀 이름을 입력하세요",
     "leaderRequired": "팀 리더를 선택하세요",
     "selectFolder": "폴더 선택",
-    "recentLabel": "최근 사용",
-    "chooseDifferentFolder": "다른 폴더 선택",
     "error": "팀 생성에 실패했습니다"
   },
   "removeAgent": {
