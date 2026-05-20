@@ -21,4 +21,12 @@ describe('buildAgentUsagePath', () => {
   it('omits falsy refresh and undefined fields', () => {
     expect(buildAgentUsagePath({ timeRange: '30d', refresh: false })).toBe('/api/analytics/agent-usage?time_range=30d');
   });
+  it('sessionsLimit=0 / sessionsOffset=0 仍被发送 (用 != null 判断)', () => {
+    // 边界: 0 是合法值, 不该被当 falsy 丢弃
+    const p = buildAgentUsagePath({ sessionsLimit: 0, sessionsOffset: 0 });
+    expect(p).toBe('/api/analytics/agent-usage?sessions_limit=0&sessions_offset=0');
+  });
+  it('支持 today 时间窗', () => {
+    expect(buildAgentUsagePath({ timeRange: 'today' })).toBe('/api/analytics/agent-usage?time_range=today');
+  });
 });
