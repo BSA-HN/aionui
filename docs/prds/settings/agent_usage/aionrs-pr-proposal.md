@@ -118,26 +118,27 @@ self.messages.push(
 ```
 
 例外:
+
 - session 在 stream 完成前被中断 (`UserAborted`) 时, 当前 turn 没有 `LlmEvent::Done`, `turn_usage` 为零, 与 `total_usage` 一致 (都不计入此 turn)
 - 通过 `messages.push(...)` 手动注入的 Message 不带 usage, 不影响不变量
 
 ### 3.4 兼容性矩阵
 
-| 场景 | 行为 |
-|---|---|
-| 旧 v0.1.25 写入的 session.json + 新 binary 读 | ✅ 反序列化 OK, `messages[].usage` 均为 `None`, `total_usage` 正常 |
-| 新 binary 写入的 session.json + 旧 v0.1.25 binary 读 | ✅ 旧版 ignore 未知 `usage` 字段, 行为不变 |
+| 场景                                                    | 行为                                                                                                                                                         |
+| ------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 旧 v0.1.25 写入的 session.json + 新 binary 读           | ✅ 反序列化 OK, `messages[].usage` 均为 `None`, `total_usage` 正常                                                                                           |
+| 新 binary 写入的 session.json + 旧 v0.1.25 binary 读    | ✅ 旧版 ignore 未知 `usage` 字段, 行为不变                                                                                                                   |
 | 新 binary 写入的 session.json + 第三方下游 deserializer | ✅ 多数 JSON 库 ignore 未知字段; 严格 deserializer 需加 `#[serde(deny_unknown_fields)]` 移除后才能用——但 aionrs 自身和当前已知下游都没用 deny_unknown_fields |
-| 中途升级 (旧 session 接着用新版跑) | ✅ load 时 `usage` 默认 None, 新增 turn 写时填值; 同一 session 出现 None + Some 混杂是合法状态 |
+| 中途升级 (旧 session 接着用新版跑)                      | ✅ load 时 `usage` 默认 None, 新增 turn 写时填值; 同一 session 出现 None + Some 混杂是合法状态                                                               |
 
 ## 4. 测试
 
-| 测试 | 覆盖 |
-|---|---|
-| `aion-types` 单测: 序列化/反序列化, 旧 JSON 无 `usage` 字段不报错 | 兼容性 |
+| 测试                                                                                                                                                     | 覆盖            |
+| -------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------- |
+| `aion-types` 单测: 序列化/反序列化, 旧 JSON 无 `usage` 字段不报错                                                                                        | 兼容性          |
 | `aion-agent` 单测: engine 跑 mock provider 一个 turn 后, `messages` 最后一条 assistant Message `usage.is_some()` 且值与 LlmEvent::Done 提供的 usage 相等 | engine 填值正确 |
-| `aion-agent` 单测: 跑 N turn 后, `Σ messages[].usage == session.total_usage` 不变量 | 数学一致性 |
-| `aion-agent` 单测: 用户在 turn 中途 Quit (UserAborted) 后, 最后一个 turn 不写入带 usage 的 assistant Message | 中断场景 |
+| `aion-agent` 单测: 跑 N turn 后, `Σ messages[].usage == session.total_usage` 不变量                                                                      | 数学一致性      |
+| `aion-agent` 单测: 用户在 turn 中途 Quit (UserAborted) 后, 最后一个 turn 不写入带 usage 的 assistant Message                                             | 中断场景        |
 
 测试用现有 `MockProvider` (engine.rs:899 附近) 即可, 无需新依赖。
 
@@ -151,13 +152,13 @@ self.messages.push(
 
 ## 6. 改动量估算
 
-| 文件 | 改动 | 行数 |
-|---|---|---|
-| `crates/aion-types/src/message.rs` | 加字段 + builder 方法 | +12 / -0 |
-| `crates/aion-agent/src/engine.rs` | 一处 push 改成 builder | +1 / -1 |
-| `crates/aion-types/src/message.rs` (test) | 序列化/反序列化测试 | +25 |
-| `crates/aion-agent/src/engine.rs` (test) | engine 填值 + 不变量测试 | +40 |
-| **合计** | | **~80 行** |
+| 文件                                      | 改动                     | 行数       |
+| ----------------------------------------- | ------------------------ | ---------- |
+| `crates/aion-types/src/message.rs`        | 加字段 + builder 方法    | +12 / -0   |
+| `crates/aion-agent/src/engine.rs`         | 一处 push 改成 builder   | +1 / -1    |
+| `crates/aion-types/src/message.rs` (test) | 序列化/反序列化测试      | +25        |
+| `crates/aion-agent/src/engine.rs` (test)  | engine 填值 + 不变量测试 | +40        |
+| **合计**                                  |                          | **~80 行** |
 
 ## 7. PR 提交清单
 
@@ -185,15 +186,15 @@ aionrs 这边落地后, AionUi 端的消费工作 (与本 PR 解耦):
 
 ## 附录 A: aionrs 当前代码定位
 
-| 位置 | 内容 |
-|---|---|
-| `crates/aion-types/src/message.rs:64-72` | `TokenUsage` struct (已有) |
-| `crates/aion-types/src/message.rs:Message` | 要加字段的位置 |
-| `crates/aion-agent/src/engine.rs:515` | `turn_usage` 变量定义 (turn 内 LLM stream 完成后填充) |
-| `crates/aion-agent/src/engine.rs:621` | assistant Message push 处, 主要改动点 |
-| `crates/aion-agent/src/engine.rs:555-558` | `total_usage` 累加 (保持不变) |
-| `crates/aion-agent/src/session.rs:9-18` | Session struct (无需改) |
-| `crates/aion-agent/src/session.rs:86` | session save (序列化自动带新字段) |
+| 位置                                       | 内容                                                  |
+| ------------------------------------------ | ----------------------------------------------------- |
+| `crates/aion-types/src/message.rs:64-72`   | `TokenUsage` struct (已有)                            |
+| `crates/aion-types/src/message.rs:Message` | 要加字段的位置                                        |
+| `crates/aion-agent/src/engine.rs:515`      | `turn_usage` 变量定义 (turn 内 LLM stream 完成后填充) |
+| `crates/aion-agent/src/engine.rs:621`      | assistant Message push 处, 主要改动点                 |
+| `crates/aion-agent/src/engine.rs:555-558`  | `total_usage` 累加 (保持不变)                         |
+| `crates/aion-agent/src/session.rs:9-18`    | Session struct (无需改)                               |
+| `crates/aion-agent/src/session.rs:86`      | session save (序列化自动带新字段)                     |
 
 ## 附录 B: 等价的备选实现
 
@@ -213,6 +214,7 @@ pub struct Session {
 ```
 
 **Trade-off**:
+
 - ✅ `Message` 完全不变, 第三方更稳
 - ❌ 需要维护 `message_index` 与 `messages` 的一致性 (重排/删除消息时)
 - ❌ 查询时需要 join, 不如直接挂在 Message 上自然
