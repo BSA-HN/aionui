@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Spin, Empty, Alert, Button, Radio } from '@arco-design/web-react';
 import { useTranslation } from 'react-i18next';
 import { ipcBridge } from '@/common';
@@ -30,18 +30,25 @@ const UsageStats: React.FC = () => {
   const [range, setRange] = useState<'today' | '7d' | '30d' | '90d' | 'all'>('30d');
   const [dim, setDim] = useState<'agent' | 'project' | 'model'>('agent');
   const [offset, setOffset] = useState(0);
+  // 请求 epoch: 防止并发请求的旧响应覆盖新状态 (Codex review P1).
+  // 每次发起 load 时 epoch++, 响应回来后比对 — 不是当前 epoch 就丢弃。
+  // 同时区分 append: 累加只在自己那一轮 epoch 内有效, 切换维度后旧 append 不能 merge 进新 scope。
+  const epochRef = useRef(0);
 
   const load = useCallback(async (params: AgentUsageParams, append: boolean) => {
+    const myEpoch = ++epochRef.current;
     setLoading(true);
     setErr(null);
     try {
       const r = await ipcBridge.analytics.getAgentUsage.invoke(params);
+      if (myEpoch !== epochRef.current) return; // 已被更新请求取代, 丢弃
       setData((prev) => (append && prev ? { ...r, sessions: [...prev.sessions, ...r.sessions] } : r));
     } catch (e: unknown) {
+      if (myEpoch !== epochRef.current) return;
       const status = (e as { status?: number })?.status;
       setErr(status === 404 ? 'unsupported' : 'error');
     } finally {
-      setLoading(false);
+      if (myEpoch === epochRef.current) setLoading(false);
     }
   }, []);
 
