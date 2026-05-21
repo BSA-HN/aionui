@@ -21,6 +21,7 @@ import koKR from './locales/ko-KR/index';
 import trTR from './locales/tr-TR/index';
 import ruRU from './locales/ru-RU/index';
 import ukUA from './locales/uk-UA/index';
+import esES from './locales/es-ES/index';
 
 export type { I18nKey, I18nModule } from './i18n-keys';
 
@@ -29,6 +30,18 @@ export { normalizeLanguageCode } from '@/common/config/i18n';
 export type { SupportedLanguage } from '@/common/config/i18n';
 
 export const supportedLanguages = i18nConfig.supportedLanguages;
+
+export const languageLabels: Record<string, string> = {
+  'zh-CN': '简体中文',
+  'zh-TW': '繁體中文',
+  'ja-JP': '日本語',
+  'ko-KR': '한국어',
+  'tr-TR': 'Türkçe',
+  'ru-RU': 'Русский',
+  'uk-UA': 'Українська',
+  'es-ES': 'Español',
+  'en-US': 'English',
+};
 
 const localeData: LocaleData = {
   'en-US': enUS,
@@ -39,6 +52,7 @@ const localeData: LocaleData = {
   'tr-TR': trTR,
   'ru-RU': ruRU,
   'uk-UA': ukUA,
+  'es-ES': esES,
 };
 
 const fallbackLocale = localeData[DEFAULT_LANGUAGE] ?? {};
